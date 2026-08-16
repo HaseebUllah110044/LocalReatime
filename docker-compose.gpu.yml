@@ -1,0 +1,57 @@
+# NVIDIA GPU overlay. Run with:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
+#
+# Requires the NVIDIA container toolkit (`docker run --gpus all ubuntu nvidia-smi`
+# should print your GPU). This overlay swaps in the CUDA llama.cpp binary and
+# a native cache-aware Nemotron service, grants the GPU to both inference
+# containers, and defaults the LLM to full GPU offload. Kokoro stays on CPU.
+services:
+  app:
+    build:
+      args:
+        LLAMA_IMAGE: ${LLAMA_IMAGE:-ghcr.io/ggml-org/llama.cpp:server-cuda}
+        TORCH_INDEX_URL: ${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+        APP_EXTRAS: ml
+    environment:
+      LLAMA_N_GPU_LAYERS: ${LLAMA_N_GPU_LAYERS:-999}
+      STT_PROVIDER: nemo_cpp
+      STT_BASE_URL: http://stt:8000/v1
+      STT_MODEL: nemotron-speech-streaming-en-0.6b
+      STT_ENDPOINTING_MS: ${STT_ENDPOINTING_MS:-180}
+      MANAGE_STT: "0"
+      DEVICE: cpu
+    depends_on:
+      stt:
+        condition: service_healthy
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  stt:
+    build:
+      context: .
+      dockerfile: Dockerfile.stt
+      args:
+        NEMO_SPEECH_COMMIT: ${NEMO_SPEECH_COMMIT:-9bc876635af36df537d9bc6d3f57ad1b76e4f74a}
+    environment:
+      NEMO_RNNT_RIGHT_CONTEXT: ${NEMO_RNNT_RIGHT_CONTEXT:-1}
+    volumes:
+      - models:/models
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 120
+      start_period: 30s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

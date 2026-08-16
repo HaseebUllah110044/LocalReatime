@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "local-voice-ai"
+version = "0.1.0"
+description = "Low-latency local voice assistant using LiveKit, llama.cpp, native streaming Nemotron STT, and Kokoro TTS."
+requires-python = ">=3.11"
+
+dependencies = [
+    # Agent framework
+    "livekit-agents[silero,turn-detector,openai]~=1.5.11",
+    "livekit-plugins-noise-cancellation~=0.2",
+    "livekit-api>=0.8",
+    "livekit-wakeword>=0.2",  # optional wake word gate (numpy + onnxruntime only)
+    "python-dotenv",
+
+    # Supervisor + token-mint API
+    "fastapi",
+    "uvicorn[standard]",
+    "httpx",
+    "aiohttp",
+    "pydantic>=2",
+
+    "numpy",
+    "soundfile",
+    "python-multipart",
+]
+
+[project.optional-dependencies]
+# Kokoro runtime. Nemotron runs in the native NeMo-Speech.cpp container, so the
+# old multi-gigabyte NeMo Python dependency graph is intentionally absent.
+ml = [
+    "torch",
+    "kokoro>=0.9",
+    "huggingface_hub",
+]
+# Whisper fallback (faster-whisper) — only when STT_PROVIDER=whisper.
+# (vox-box was unusable here: it pins aiofiles==23.2.1, which conflicts with
+# livekit-agents, so the extra could never install alongside [ml].)
+whisper = [
+    "faster-whisper>=1.0",
+]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+]
+
+[project.scripts]
+local-voice-ai = "local_voice_ai.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["local_voice_ai*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "B", "A", "C4", "UP", "SIM", "RUF"]
+ignore = ["E501"]
